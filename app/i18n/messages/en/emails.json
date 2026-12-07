@@ -86,6 +86,12 @@
     "htmlFormat": "HTML Format",
     "textFormat": "Plain Text Format"
   },
+  "verificationCode": {
+    "copy": "Copy verification code",
+    "copyLabel": "Copy verification code {code}",
+    "copied": "Verification code copied to clipboard",
+    "copyFailed": "Copy failed. Please select and copy the code manually."
+  },
   "share": {
     "title": "Share Mailbox",
     "description": "Create a share link to let others view emails in this mailbox",

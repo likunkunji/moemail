@@ -86,6 +86,12 @@
     "htmlFormat": "HTML 表示",
     "textFormat": "テキスト表示"
   },
+  "verificationCode": {
+    "copy": "認証コードをコピー",
+    "copyLabel": "認証コード {code} をコピー",
+    "copied": "認証コードをクリップボードにコピーしました",
+    "copyFailed": "コピーに失敗しました。コードを選択して手動でコピーしてください。"
+  },
   "share": {
     "title": "メールボックスを共有",
     "description": "共有リンクを作成して、このメールボックス内のメールを他の人に見せましょう",

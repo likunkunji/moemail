@@ -86,6 +86,12 @@
     "htmlFormat": "HTML 格式",
     "textFormat": "純文字格式"
   },
+  "verificationCode": {
+    "copy": "複製驗證碼",
+    "copyLabel": "複製驗證碼 {code}",
+    "copied": "驗證碼已複製到剪貼簿",
+    "copyFailed": "複製失敗，請手動選取驗證碼複製"
+  },
   "share": {
     "title": "分享郵箱",
     "description": "建立分享連結，讓其他人可以查看此郵箱中的郵件",

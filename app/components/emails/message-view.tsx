@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label"
 import { useTheme } from "next-themes"
 import { useToast } from "@/components/ui/use-toast"
 import { ShareMessageDialog } from "./share-message-dialog"
+import { VerificationCodeButton } from "./verification-code-button"
 
 interface Message {
   id: string
@@ -232,6 +233,9 @@ export function MessageView({ emailId, messageId, messageType = 'received' }: Me
           )}
           <p>{t("time")}: {new Date(message.sent_at || message.received_at || 0).toLocaleString()}</p>
         </div>
+        {messageType === "received" && (
+          <VerificationCodeButton subject={message.subject} content={message.content} html={message.html} />
+        )}
       </div>
       
       {message.html && message.content && (

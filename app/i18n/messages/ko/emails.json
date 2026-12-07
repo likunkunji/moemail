@@ -86,6 +86,12 @@
     "htmlFormat": "HTML 형식",
     "textFormat": "일반 텍스트 형식"
   },
+  "verificationCode": {
+    "copy": "인증 코드 복사",
+    "copyLabel": "인증 코드 {code} 복사",
+    "copied": "인증 코드가 클립보드에 복사되었습니다",
+    "copyFailed": "복사에 실패했습니다. 코드를 선택하여 직접 복사해주세요."
+  },
   "share": {
     "title": "메일함 공유",
     "description": "다른 사람이 이 메일함의 이메일을 볼 수 있도록 공유 링크 생성",

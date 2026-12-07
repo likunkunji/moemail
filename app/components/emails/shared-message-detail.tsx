@@ -5,6 +5,7 @@ import { Loader2 } from "lucide-react"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { Label } from "@/components/ui/label"
 import { useTheme } from "next-themes"
+import { VerificationCodeButton } from "./verification-code-button"
 
 interface MessageDetail {
   id: string
@@ -194,6 +195,7 @@ export function SharedMessageDetail({
             ).toLocaleString()}
           </p>
         </div>
+        <VerificationCodeButton subject={message.subject} content={message.content} html={message.html} />
       </div>
 
       {message.html && message.content && (
