@@ -1,5 +1,5 @@
 import { createDb } from "@/lib/db"
-import { and, eq, gt, lt, or, sql } from "drizzle-orm"
+import { and, eq, gt, isNull, lt, or, sql } from "drizzle-orm"
 import { NextResponse } from "next/server"
 import { emails } from "@/lib/schema"
 import { encodeCursor, decodeCursor } from "@/lib/cursor"
@@ -11,6 +11,7 @@ const PAGE_SIZE = 20
 
 export async function GET(request: Request) {
   const userId = await getUserId()
+  if (!userId) return NextResponse.json({ error: "未授权" }, { status: 401 })
 
   const { searchParams } = new URL(request.url)
   const cursor = searchParams.get('cursor')
@@ -19,7 +20,8 @@ export async function GET(request: Request) {
 
   try {
     const baseConditions = and(
-      eq(emails.userId, userId!),
+      eq(emails.userId, userId),
+      isNull(emails.deletedAt),
       gt(emails.expiresAt, new Date())
     )
 

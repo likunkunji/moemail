@@ -1,6 +1,7 @@
 import { createDb } from "@/lib/db"
 import { emailShares, messageShares, messages, emails } from "@/lib/schema"
 import { eq, desc, and, or, ne, isNull } from "drizzle-orm"
+import { isMailboxActive } from "@/lib/mailbox-lifecycle"
 
 export interface SharedEmail {
   id: string
@@ -28,7 +29,7 @@ export async function getSharedEmail(token: string): Promise<SharedEmail | null>
 
   try {
     const share = await db.query.emailShares.findFirst({
-      where: eq(emailShares.token, token),
+      where: and(eq(emailShares.token, token), isNull(emailShares.revokedAt)),
       with: {
         email: true
       }
@@ -38,13 +39,8 @@ export async function getSharedEmail(token: string): Promise<SharedEmail | null>
       return null
     }
 
-    // 检查分享是否过期
-    if (share.expiresAt && share.expiresAt < new Date()) {
-      return null
-    }
-
-    // 检查邮箱是否过期
-    if (share.email.expiresAt < new Date()) {
+    // Check share and parent mailbox lifecycle.
+    if ((share.expiresAt && share.expiresAt <= new Date()) || !isMailboxActive(share.email)) {
       return null
     }
 
@@ -71,7 +67,7 @@ export async function getSharedEmailMessages(token: string, limit = 20): Promise
 
   try {
     const share = await db.query.emailShares.findFirst({
-      where: eq(emailShares.token, token),
+      where: and(eq(emailShares.token, token), isNull(emailShares.revokedAt)),
       with: {
         email: true
       }
@@ -81,8 +77,7 @@ export async function getSharedEmailMessages(token: string, limit = 20): Promise
       return { messages: [], nextCursor: null, total: 0 }
     }
 
-    // 检查分享是否过期
-    if (share.expiresAt && share.expiresAt < new Date()) {
+    if ((share.expiresAt && share.expiresAt <= new Date()) || !isMailboxActive(share.email)) {
       return { messages: [], nextCursor: null, total: 0 }
     }
 
@@ -146,7 +141,7 @@ export async function getSharedMessage(token: string): Promise<SharedMessage | n
 
   try {
     const share = await db.query.messageShares.findFirst({
-      where: eq(messageShares.token, token)
+      where: and(eq(messageShares.token, token), isNull(messageShares.revokedAt))
     })
 
     if (!share) {
@@ -154,7 +149,7 @@ export async function getSharedMessage(token: string): Promise<SharedMessage | n
     }
 
     // 检查分享是否过期
-    if (share.expiresAt && share.expiresAt < new Date()) {
+    if (share.expiresAt && share.expiresAt <= new Date()) {
       return null
     }
 
@@ -172,9 +167,12 @@ export async function getSharedMessage(token: string): Promise<SharedMessage | n
       where: eq(emails.id, message.emailId)
     })
 
+    if (!email || !isMailboxActive(email)) {
+      return null
+    }
+
     return {
       id: message.id,
-      from_address: message.fromAddress ?? undefined,
       to_address: message.toAddress ?? undefined,
       subject: message.subject,
       content: message.content ?? undefined,

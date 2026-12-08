@@ -47,7 +47,11 @@ export const emails = sqliteTable("email", {
     .notNull()
     .$defaultFn(() => new Date()),
   expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
+  deletedAt: integer("deleted_at", { mode: "timestamp_ms" }),
+  purgeAfter: integer("purge_after", { mode: "timestamp_ms" }),
 }, (table) => ({
+  userDeletedIdx: index("email_user_deleted_idx").on(table.userId, table.deletedAt, table.expiresAt),
+  purgeAfterIdx: index("email_purge_after_idx").on(table.purgeAfter),
   expiresAtIdx: index("email_expires_at_idx").on(table.expiresAt),
   userIdIdx: index("email_user_id_idx").on(table.userId),
   addressLowerIdx: index("email_address_lower_idx").on(sql`LOWER(${table.address})`),
@@ -132,6 +136,7 @@ export const emailShares = sqliteTable('email_share', {
     .notNull()
     .$defaultFn(() => new Date()),
   expiresAt: integer('expires_at', { mode: 'timestamp_ms' }),
+  revokedAt: integer('revoked_at', { mode: 'timestamp_ms' }),
 }, (table) => ({
   emailIdIdx: index('email_share_email_id_idx').on(table.emailId),
   tokenIdx: index('email_share_token_idx').on(table.token),
@@ -147,6 +152,7 @@ export const messageShares = sqliteTable('message_share', {
     .notNull()
     .$defaultFn(() => new Date()),
   expiresAt: integer('expires_at', { mode: 'timestamp_ms' }),
+  revokedAt: integer('revoked_at', { mode: 'timestamp_ms' }),
 }, (table) => ({
   messageIdIdx: index('message_share_message_id_idx').on(table.messageId),
   tokenIdx: index('message_share_token_idx').on(table.token),

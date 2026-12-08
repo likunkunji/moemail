@@ -1,10 +1,11 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { useSession } from "next-auth/react"
 import { useTranslations } from "next-intl"
 import { CreateDialog } from "./create-dialog"
 import { ShareDialog } from "./share-dialog"
+import { TrashDialog } from "./trash-dialog"
 import { Mail, RefreshCw, Trash2 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
@@ -56,47 +57,55 @@ export function EmailList({ onEmailSelect, selectedEmailId }: EmailListProps) {
   const [loadingMore, setLoadingMore] = useState(false)
   const [total, setTotal] = useState(0)
   const [emailToDelete, setEmailToDelete] = useState<Email | null>(null)
+  const [deleting, setDeleting] = useState(false)
+  const deleteBusy = useRef(false)
+  const fetchBusy = useRef(false)
+  const fetchId = useRef(0)
+  const fetchController = useRef<AbortController | null>(null)
+  const selection = useRef({ selectedEmailId, onEmailSelect, emails })
+  selection.current = { selectedEmailId, onEmailSelect, emails }
   const { toast } = useToast()
 
-  const fetchEmails = async (cursor?: string) => {
+  const fetchEmails = useCallback(async (cursor?: string) => {
+    if (cursor && fetchBusy.current) return
+    fetchController.current?.abort()
+    const controller = new AbortController()
+    fetchController.current = controller
+    const currentFetch = ++fetchId.current
+    fetchBusy.current = true
     try {
       const url = new URL("/api/emails", window.location.origin)
-      if (cursor) {
-        url.searchParams.set('cursor', cursor)
-      }
-      const response = await fetch(url)
+      if (cursor) url.searchParams.set("cursor", cursor)
+      const response = await fetch(url, { signal: controller.signal, cache: "no-store" })
+      if (!response.ok) throw new Error("Failed to fetch emails")
       const data = await response.json() as EmailResponse
-      
+      if (currentFetch !== fetchId.current) return
+
       if (!cursor) {
-        const newEmails = data.emails
-        const oldEmails = emails
-
-        const lastDuplicateIndex = newEmails.findIndex(
-          newEmail => oldEmails.some(oldEmail => oldEmail.id === newEmail.id)
-        )
-
-        if (lastDuplicateIndex === -1) {
-          setEmails(newEmails)
-          setNextCursor(data.nextCursor)
-          setTotal(data.total)
-          return
-        }
-        const uniqueNewEmails = newEmails.slice(0, lastDuplicateIndex)
-        setEmails([...uniqueNewEmails, ...oldEmails])
-        setTotal(data.total)
-        return
+        // A refreshed first page replaces stale rows and resets pagination.
+        setEmails(data.emails)
+        const { selectedEmailId: selectedId, onEmailSelect: select, emails: previousEmails } = selection.current
+        const previousSelection = previousEmails.find(email => email.id === selectedId)
+        if (selectedId && !data.emails.some(email => email.id === selectedId) && (
+          (previousSelection && new Date(previousSelection.expiresAt).getTime() <= Date.now()) ||
+          !data.nextCursor
+        )) select(null)
+      } else {
+        setEmails(previous => [...previous, ...data.emails.filter(email => !previous.some(item => item.id === email.id))])
       }
-      setEmails(prev => [...prev, ...data.emails])
       setNextCursor(data.nextCursor)
       setTotal(data.total)
     } catch (error) {
-      console.error("Failed to fetch emails:", error)
+      if (!controller.signal.aborted) console.error("Failed to fetch emails:", error)
     } finally {
-      setLoading(false)
-      setRefreshing(false)
-      setLoadingMore(false)
+      if (currentFetch === fetchId.current) {
+        fetchBusy.current = false
+        setLoading(false)
+        setRefreshing(false)
+        setLoadingMore(false)
+      }
     }
-  }
+  }, [])
 
   const handleRefresh = async () => {
     setRefreshing(true)
@@ -104,7 +113,7 @@ export function EmailList({ onEmailSelect, selectedEmailId }: EmailListProps) {
   }
 
   const handleScroll = useThrottle((e: React.UIEvent<HTMLDivElement>) => {
-    if (loadingMore) return
+    if (loadingMore || fetchBusy.current) return
 
     const { scrollHeight, scrollTop, clientHeight } = e.currentTarget
     const threshold = clientHeight * 1.5
@@ -117,36 +126,55 @@ export function EmailList({ onEmailSelect, selectedEmailId }: EmailListProps) {
   }, 200)
 
   useEffect(() => {
-    if (session) fetchEmails()
-  }, [session])
+    if (!session) return
+    void fetchEmails()
+    const handleChanged = (event: Event) => {
+      const removedId = (event as CustomEvent<{ removedId?: string }>).detail?.removedId
+      if (removedId) {
+        setEmails(previous => previous.filter(email => email.id !== removedId))
+        if (selection.current.selectedEmailId === removedId) selection.current.onEmailSelect(null)
+      }
+      setRefreshing(true)
+      void fetchEmails()
+    }
+    window.addEventListener("emails-changed", handleChanged)
+    return () => {
+      window.removeEventListener("emails-changed", handleChanged)
+      fetchController.current?.abort()
+      fetchId.current += 1
+      fetchBusy.current = false
+    }
+  }, [session, fetchEmails])
 
   const handleDelete = async (email: Email) => {
+    if (deleteBusy.current) return
+    deleteBusy.current = true
+    setDeleting(true)
     try {
       const response = await fetch(`/api/emails/${email.id}`, {
         method: "DELETE"
       })
 
       if (!response.ok) {
-        const data = await response.json()
+        const data = await response.json().catch(() => null) as { error?: string } | null
         toast({
           title: t("error"),
-          description: (data as { error: string }).error,
+          description: data?.error || t("deleteFailed"),
           variant: "destructive"
         })
         return
       }
 
       setEmails(prev => prev.filter(e => e.id !== email.id))
-      setTotal(prev => prev - 1)
+      setTotal(prev => Math.max(0, prev - 1))
+      setEmailToDelete(null)
+      window.dispatchEvent(new CustomEvent("emails-changed", { detail: { removedId: email.id } }))
 
       toast({
         title: t("success"),
         description: t("deleteSuccess")
       })
-      
-      if (selectedEmailId === email.id) {
-        onEmailSelect(null)
-      }
+
     } catch {
       toast({
         title: t("error"),
@@ -154,7 +182,8 @@ export function EmailList({ onEmailSelect, selectedEmailId }: EmailListProps) {
         variant: "destructive"
       })
     } finally {
-      setEmailToDelete(null)
+      deleteBusy.current = false
+      setDeleting(false)
     }
   }
 
@@ -162,9 +191,9 @@ export function EmailList({ onEmailSelect, selectedEmailId }: EmailListProps) {
 
   return (
     <>
-      <div className="flex flex-col h-full">
-        <div className="p-2 flex justify-between items-center border-b border-primary/20">
-          <div className="flex items-center gap-2">
+      <div className="flex min-h-0 min-w-0 flex-col h-full">
+        <div className="p-2 flex flex-wrap justify-between items-center gap-2 border-b border-primary/20">
+          <div className="flex min-w-0 items-center gap-2">
             <Button
               variant="ghost"
               size="icon"
@@ -182,7 +211,10 @@ export function EmailList({ onEmailSelect, selectedEmailId }: EmailListProps) {
               )}
             </span>
           </div>
-          <CreateDialog onEmailCreated={handleRefresh} />
+          <div className="flex flex-wrap items-center gap-2">
+            <TrashDialog onRestored={() => window.dispatchEvent(new Event("emails-changed"))} />
+            <CreateDialog onEmailCreated={handleRefresh} />
+          </div>
         </div>
         
         <div className="flex-1 overflow-auto p-2" onScroll={handleScroll}>
@@ -199,8 +231,8 @@ export function EmailList({ onEmailSelect, selectedEmailId }: EmailListProps) {
                   )}
                   onClick={() => onEmailSelect(email)}
                 >
-                  <Mail className="h-4 w-4 text-primary/60" />
-                  <div className="truncate flex-1">
+                  <Mail className="h-4 w-4 shrink-0 text-primary/60" />
+                  <div className="min-w-0 truncate flex-1">
                     <div className="font-medium truncate">{email.address}</div>
                     <div className="text-xs text-gray-500">
                       {new Date(email.expiresAt).getFullYear() === 9999 ? (
@@ -210,12 +242,14 @@ export function EmailList({ onEmailSelect, selectedEmailId }: EmailListProps) {
                       )}
                     </div>
                   </div>
-                  <div className="opacity-0 group-hover:opacity-100 flex gap-1" onClick={(e) => e.stopPropagation()}>
+                  <div className="flex shrink-0 gap-1" onClick={(e) => e.stopPropagation()}>
                     <ShareDialog emailId={email.id} emailAddress={email.address} />
                     <Button
                       variant="ghost"
                       size="icon"
                       className="h-8 w-8"
+                      aria-label={t("moveToTrash")}
+                      disabled={deleting}
                       onClick={(e) => {
                         e.stopPropagation()
                         setEmailToDelete(email)
@@ -240,21 +274,25 @@ export function EmailList({ onEmailSelect, selectedEmailId }: EmailListProps) {
         </div>
       </div>
 
-      <AlertDialog open={!!emailToDelete} onOpenChange={() => setEmailToDelete(null)}>
-        <AlertDialogContent>
+      <AlertDialog open={!!emailToDelete} onOpenChange={value => { if (!value && !deleteBusy.current) setEmailToDelete(null) }}>
+        <AlertDialogContent className="max-h-[85dvh] w-[calc(100%-2rem)] overflow-y-auto">
           <AlertDialogHeader>
             <AlertDialogTitle>{t("deleteConfirm")}</AlertDialogTitle>
-            <AlertDialogDescription>
+            <AlertDialogDescription className="break-all">
               {t("deleteDescription", { email: emailToDelete?.address || "" })}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>{tCommon("cancel")}</AlertDialogCancel>
+            <AlertDialogCancel disabled={deleting}>{tCommon("cancel")}</AlertDialogCancel>
             <AlertDialogAction
               className="bg-destructive hover:bg-destructive/90"
-              onClick={() => emailToDelete && handleDelete(emailToDelete)}
+              disabled={deleting}
+              onClick={event => {
+                event.preventDefault()
+                if (emailToDelete) void handleDelete(emailToDelete)
+              }}
             >
-              {tCommon("delete")}
+              {t("moveToTrash")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

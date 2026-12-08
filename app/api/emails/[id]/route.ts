@@ -1,3 +1,5 @@
+import { getRequestContext } from "@cloudflare/next-on-pages"
+import { isMailboxActive, trashMailbox } from "@/lib/mailbox-lifecycle"
 import { NextResponse } from "next/server"
 import { createDb } from "@/lib/db"
 import { emails, messages } from "@/lib/schema"
@@ -13,6 +15,7 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const userId = await getUserId()
+  if (!userId) return NextResponse.json({ error: "未授权" }, { status: 401 })
 
   try {
     const db = createDb()
@@ -30,13 +33,9 @@ export async function DELETE(
         { status: 403 }
       )
     }
-    await db.delete(messages)
-      .where(eq(messages.emailId, id))
+    await trashMailbox(getRequestContext().env.DB, id, userId, Date.now())
 
-    await db.delete(emails)
-      .where(eq(emails.id, id))
-
-    return NextResponse.json({ success: true })
+    return NextResponse.json({ success: true, trashed: true })
   } catch (error) {
     console.error('Failed to delete email:', error)
     return NextResponse.json(
@@ -61,6 +60,7 @@ export async function GET(
     const { id } = await params
 
     const userId = await getUserId()
+    if (!userId) return NextResponse.json({ error: "未授权" }, { status: 401 })
     if (messageType === 'sent') {
       const permissionResult = await checkBasicSendPermission(userId!)
       if (!permissionResult.canSend) {
@@ -78,9 +78,9 @@ export async function GET(
       )
     })
 
-    if (!email) {
+    if (!isMailboxActive(email)) {
       return NextResponse.json(
-        { error: "无权限查看" },
+        { error: "邮箱不存在、已过期或已移入回收站" },
         { status: 403 }
       )
     }

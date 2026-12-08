@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server"
 import { createDb } from "@/lib/db"
 import { messages, emails } from "@/lib/schema"
-import { and, eq } from "drizzle-orm"
+import { and, eq, gt, isNull } from "drizzle-orm"
 import { getUserId } from "@/lib/apiKey"
+import { isMailboxActive } from "@/lib/mailbox-lifecycle"
 export const runtime = "edge"
 
 export async function DELETE(
@@ -10,6 +11,7 @@ export async function DELETE(
     { params }: { params: Promise<{ id: string; messageId: string }> }
 ) {
   const userId = await getUserId()
+  if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
 
   try {
     const db = createDb()
@@ -17,11 +19,13 @@ export async function DELETE(
     const email = await db.query.emails.findFirst({
       where: and(
           eq(emails.id, id),
-          eq(emails.userId, userId!)
+          eq(emails.userId, userId),
+          isNull(emails.deletedAt),
+          gt(emails.expiresAt, new Date())
       )
     })
 
-    if (!email) {
+    if (!email || !isMailboxActive(email)) {
       return NextResponse.json(
           { error: "Email not found or no permission to view" },
           { status: 403 }
@@ -60,15 +64,20 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     const { id, messageId } = await params
     const db = createDb()
     const userId = await getUserId()
+    if (!userId) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    }
 
     const email = await db.query.emails.findFirst({
       where: and(
         eq(emails.id, id),
-        eq(emails.userId, userId!)
+        eq(emails.userId, userId),
+        isNull(emails.deletedAt),
+        gt(emails.expiresAt, new Date())
       )
     })
 
-    if (!email) {
+    if (!email || !isMailboxActive(email)) {
       return NextResponse.json(
         { error: "无权限查看" },
         { status: 403 }

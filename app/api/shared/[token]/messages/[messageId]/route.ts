@@ -1,6 +1,7 @@
 import { createDb } from "@/lib/db"
 import { emailShares, messages } from "@/lib/schema"
-import { eq, and } from "drizzle-orm"
+import { eq, and, isNull } from "drizzle-orm"
+import { isMailboxActive } from "@/lib/mailbox-lifecycle"
 import { NextResponse } from "next/server"
 
 export const runtime = "edge"
@@ -16,7 +17,7 @@ export async function GET(
   try {
     // 验证分享token
     const share = await db.query.emailShares.findFirst({
-      where: eq(emailShares.token, token),
+      where: and(eq(emailShares.token, token), isNull(emailShares.revokedAt)),
       with: {
         email: true
       }
@@ -37,12 +38,8 @@ export async function GET(
       )
     }
 
-    // 检查邮箱是否过期
-    if (share.email.expiresAt < new Date()) {
-      return NextResponse.json(
-        { error: "Email has expired" },
-        { status: 410 }
-      )
+    if (!isMailboxActive(share.email)) {
+      return NextResponse.json({ error: "Email has expired or is unavailable" }, { status: 410, headers: { "Cache-Control": "no-store" } })
     }
 
     // 获取消息详情
@@ -71,7 +68,7 @@ export async function GET(
         received_at: message.receivedAt,
         sent_at: message.sentAt
       }
-    })
+    }, { headers: { "Cache-Control": "no-store" } })
   } catch (error) {
     console.error("Failed to fetch shared message:", error)
     return NextResponse.json(

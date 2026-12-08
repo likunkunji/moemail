@@ -1,6 +1,7 @@
 import { createDb } from "@/lib/db"
 import { messageShares, messages, emails } from "@/lib/schema"
-import { eq, and } from "drizzle-orm"
+import { eq, and, isNull, gt } from "drizzle-orm"
+import { isMailboxActive } from "@/lib/mailbox-lifecycle"
 import { NextResponse } from "next/server"
 import { getUserId } from "@/lib/apiKey"
 
@@ -22,10 +23,10 @@ export async function DELETE(
   try {
     // 验证邮箱所有权
     const email = await db.query.emails.findFirst({
-      where: and(eq(emails.id, emailId), eq(emails.userId, userId))
+      where: and(eq(emails.id, emailId), eq(emails.userId, userId), isNull(emails.deletedAt), gt(emails.expiresAt, new Date()))
     })
 
-    if (!email) {
+    if (!email || !isMailboxActive(email)) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 403 })
     }
 
@@ -38,12 +39,12 @@ export async function DELETE(
       return NextResponse.json({ error: "Message not found" }, { status: 404 })
     }
 
-    // 删除分享记录
-    await db.delete(messageShares).where(
-      and(eq(messageShares.id, shareId), eq(messageShares.messageId, messageId))
-    )
+    const [share] = await db.update(messageShares).set({ revokedAt: new Date() }).where(
+      and(eq(messageShares.id, shareId), eq(messageShares.messageId, messageId), isNull(messageShares.revokedAt))
+    ).returning({ id: messageShares.id })
+    if (!share) return NextResponse.json({ error: "Share not found" }, { status: 404, headers: { "Cache-Control": "no-store" } })
 
-    return NextResponse.json({ success: true })
+    return NextResponse.json({ success: true }, { headers: { "Cache-Control": "private, no-store" } })
   } catch (error) {
     console.error("Failed to delete message share:", error)
     return NextResponse.json(

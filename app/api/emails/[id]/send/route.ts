@@ -2,7 +2,8 @@ import { NextResponse } from "next/server"
 import { getUserId } from "@/lib/apiKey"
 import { createDb } from "@/lib/db"
 import { emails, messages } from "@/lib/schema"
-import { eq } from "drizzle-orm"
+import { and, eq, gt, isNull } from "drizzle-orm"
+import { isMailboxActive } from "@/lib/mailbox-lifecycle"
 import { getRequestContext } from "@cloudflare/next-on-pages"
 import { checkSendPermission } from "@/lib/send-permissions"
 
@@ -80,12 +81,12 @@ export async function POST(
     }
 
     const email = await db.query.emails.findFirst({
-      where: eq(emails.id, id)
+      where: and(eq(emails.id, id), eq(emails.userId, userId), isNull(emails.deletedAt), gt(emails.expiresAt, new Date()))
     })
 
-    if (!email) {
+    if (!email || !isMailboxActive(email)) {
       return NextResponse.json(
-        { error: "邮箱不存在" },
+        { error: "邮箱不存在或无权访问" },
         { status: 404 }
       )
     }

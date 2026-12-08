@@ -1,6 +1,7 @@
 import { createDb } from "@/lib/db"
 import { messageShares, messages, emails } from "@/lib/schema"
-import { eq, and } from "drizzle-orm"
+import { eq, and, isNull, gt } from "drizzle-orm"
+import { isMailboxActive } from "@/lib/mailbox-lifecycle"
 import { NextResponse } from "next/server"
 import { getUserId } from "@/lib/apiKey"
 import { nanoid } from "nanoid"
@@ -23,10 +24,10 @@ export async function GET(
   try {
     // 验证邮箱所有权
     const email = await db.query.emails.findFirst({
-      where: and(eq(emails.id, emailId), eq(emails.userId, userId))
+      where: and(eq(emails.id, emailId), eq(emails.userId, userId), isNull(emails.deletedAt), gt(emails.expiresAt, new Date()))
     })
 
-    if (!email) {
+    if (!email || !isMailboxActive(email)) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 403 })
     }
 
@@ -41,7 +42,7 @@ export async function GET(
 
     // 获取该消息的所有分享链接
     const shares = await db.query.messageShares.findMany({
-      where: eq(messageShares.messageId, messageId),
+      where: and(eq(messageShares.messageId, messageId), isNull(messageShares.revokedAt)),
       orderBy: (messageShares, { desc }) => [desc(messageShares.createdAt)]
     })
 
@@ -71,10 +72,10 @@ export async function POST(
   try {
     // 验证邮箱所有权
     const email = await db.query.emails.findFirst({
-      where: and(eq(emails.id, emailId), eq(emails.userId, userId))
+      where: and(eq(emails.id, emailId), eq(emails.userId, userId), isNull(emails.deletedAt), gt(emails.expiresAt, new Date()))
     })
 
-    if (!email) {
+    if (!email || !isMailboxActive(email)) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 403 })
     }
 
