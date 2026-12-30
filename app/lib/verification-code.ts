@@ -5,7 +5,8 @@ interface VerificationMessage {
 }
 
 const CONTEXT_PATTERN = /验证码|驗證碼|校验码|校驗碼|动态码|動態碼|一次性密码|一次性密碼|認証コード|確認コード|인증\s*(?:코드|번호)|확인\s*코드|\b(?:(?:verification|security|authentication|confirmation|login|sign[ -]?in|one[ -]?time|access)\s+(?:code|password)|otp|passcode|your\s+code)\b/gi
-const CODE_PATTERN = /(?<![a-z0-9_])(?:\d{3}[ -]\d{3}|[a-z0-9]{4,8})(?![a-z0-9_])/gi
+const CODE_PATTERN = /(?<![A-Za-z0-9_])(?:(?<![‐‑‒–—−-])([A-Z]{3}[-‐‑‒–—−][A-Z]{3})(?![‐‑‒–—−-])|\d{3}[ -]\d{3}|[A-Za-z0-9]{4,8})(?![A-Za-z0-9_])/g
+const ORDINAL_PATTERN = /^\d+(?:st|nd|rd|th)$/i
 
 function htmlToText(html: string): string {
   const entities: Record<string, string> = {
@@ -29,14 +30,14 @@ function htmlToText(html: string): string {
 
 function findCodes(text: string) {
   return Array.from(text.matchAll(CODE_PATTERN))
-    .filter(match => /\d/.test(match[0]))
+    .filter(match => match[1] || (/\d/.test(match[0]) && !ORDINAL_PATTERN.test(match[0])))
     .filter(match => {
       const before = text.slice(0, match.index)
       const after = text.slice(match.index! + match[0].length)
       return !/\d[-/.]$/.test(before) && !/^[-/.]\d/.test(after)
     })
     .map(match => ({
-      code: match[0].replace(/[ -]/g, ""),
+      code: match[1] ? match[1].replace(/[‐‑‒–—−]/, "-") : match[0].replace(/[ -]/g, ""),
       start: match.index!,
       end: match.index! + match[0].length,
     }))
