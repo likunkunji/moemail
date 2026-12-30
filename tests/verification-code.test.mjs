@@ -15,6 +15,7 @@ const cases = [
   ["standalone eight-digit body", { subject: "Verification code", content: "12345678" }, "12345678"],
   ["mixed-case alphanumeric code", { content: "Your verification code is aB12Cd" }, "aB12Cd"],
   ["grouped alphabetic code keeps its hyphen", { subject: "Databricks - Your verification code is ABC-XYZ" }, "ABC-XYZ"],
+  ["grouped mixed code is recognized", { subject: "Databricks - Your verification code is 3AS-YU5" }, "3AS-YU5"],
   ["grouped code in subject and HTML is not overridden by an ordinal", {
     subject: "Databricks - Your verification code is ABC-XYZ",
     html: "<h1>Account Verification Code</h1><p>Continue to your account by entering the verification code below. The code will expire soon.</p><p><strong>ABC–XYZ</strong></p><footer>Updated December 13th.</footer>",

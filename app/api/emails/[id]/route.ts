@@ -7,6 +7,7 @@ import { eq, and, lt, or, sql, ne, isNull } from "drizzle-orm"
 import { encodeCursor, decodeCursor } from "@/lib/cursor"
 import { getUserId } from "@/lib/apiKey"
 import { checkBasicSendPermission } from "@/lib/send-permissions"
+import { extractVerificationCode } from "@/lib/verification-code"
 
 export const runtime = "edge"
 
@@ -144,8 +145,7 @@ export async function GET(
         from_address: msg?.fromAddress,
         to_address: msg?.toAddress,
         subject: msg.subject,
-        content: msg.content,
-        html: msg.html,
+        verification_code: messageType === 'sent' ? undefined : extractVerificationCode({ subject: msg.subject, content: msg.content, html: msg.html ?? undefined }),
         sent_at: msg.sentAt?.getTime(),
         received_at: msg.receivedAt?.getTime()
       })),

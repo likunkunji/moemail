@@ -9,6 +9,7 @@ import { useThrottle } from "@/hooks/use-throttle"
 import { EMAIL_CONFIG } from "@/config"
 import { useToast } from "@/components/ui/use-toast"
 import { ShareMessageDialog } from "./share-message-dialog"
+import { VerificationCodeButton } from "./verification-code-button"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -25,6 +26,7 @@ interface Message {
   from_address?: string
   to_address?: string
   subject: string
+  verification_code?: string | null
   received_at?: number
   sent_at?: number
   content?: string
@@ -252,6 +254,13 @@ export function MessageList({ email, messageType, onMessageSelect, selectedMessa
                       </span>
                     </div>
                   </div>
+                  {messageType === 'received' && message.verification_code && (
+                    <VerificationCodeButton
+                      subject={message.subject}
+                      content={message.verification_code}
+                      compact
+                    />
+                  )}
                   <div className="opacity-0 group-hover:opacity-100 flex gap-1" onClick={(e) => e.stopPropagation()}>
                     <ShareMessageDialog
                       emailId={email.id}

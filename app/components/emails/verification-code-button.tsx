@@ -11,9 +11,10 @@ interface VerificationCodeButtonProps {
   subject: string
   content?: string
   html?: string
+  compact?: boolean
 }
 
-export function VerificationCodeButton({ subject, content, html }: VerificationCodeButtonProps) {
+export function VerificationCodeButton({ subject, content, html, compact = false }: VerificationCodeButtonProps) {
   const t = useTranslations("emails.verificationCode")
   const tList = useTranslations("emails.list")
   const code = useMemo(() => extractVerificationCode({ subject, content, html }), [subject, content, html])
@@ -31,12 +32,14 @@ export function VerificationCodeButton({ subject, content, html }: VerificationC
       type="button"
       variant="outline"
       size="sm"
-      className="h-auto min-h-8 max-w-full flex-wrap gap-2 py-1.5 text-primary"
+      className={compact
+        ? "h-7 max-w-full shrink-0 gap-1 px-2 text-xs text-primary"
+        : "h-auto min-h-8 max-w-full flex-wrap gap-2 py-1.5 text-primary"}
       aria-label={t("copyLabel", { code })}
       onClick={() => void copyToClipboard(code)}
     >
-      <Copy className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-      <span>{t("copy")}</span>
+      <Copy className={compact ? "h-3 w-3 shrink-0" : "h-3.5 w-3.5 shrink-0"} aria-hidden="true" />
+      {!compact && <span>{t("copy")}</span>}
       <code className="font-mono font-semibold tracking-wider">{code}</code>
     </Button>
   )
